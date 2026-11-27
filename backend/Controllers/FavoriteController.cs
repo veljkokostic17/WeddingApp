@@ -97,25 +97,23 @@ namespace backend.Controllers
         {
             var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
 
-            // Photos/Category are loaded here purely so relationship fixup gives
-            // ToFavoriteDto() what it needs at the end — see the DTO's fields.
             var vendor = await _context.Vendors
                 .Include(v => v.Photos.OrderBy(p => p.SortOrder))
                 .Include(v => v.Category)
                 .FirstOrDefaultAsync(v => v.Id == vendorId);
-           
+
             if (vendor == null)
             {
                 return NotFound("Vendor does not exist");
             }
 
-             var target = await _context.Favorites
-                        .FirstOrDefaultAsync(f => f.UserId == userId && f.VendorId == vendorId); 
-        
+            var target = await _context.Favorites
+                       .FirstOrDefaultAsync(f => f.UserId == userId && f.VendorId == vendorId);
+
             if (target == null)
             {
                 target = new Favorite { UserId = userId!, VendorId = vendorId };
-                    _context.Favorites.Add(target);
+                _context.Favorites.Add(target);
             }
 
 
@@ -139,4 +137,4 @@ namespace backend.Controllers
             return Ok(target.ToFavoriteDto());
         }
     }
- }
+}

@@ -32,7 +32,7 @@ namespace backend.Controllers
             return Ok(vendors.Select(v => v.ToVendorDto()));
         }
 
-        // Slim payload for the mobile category-list screen — name/address/capacity/cover photo only.
+
         [HttpGet("list")]
         public async Task<IActionResult> GetList([FromQuery] int? categoryId)
         {
@@ -104,25 +104,25 @@ namespace backend.Controllers
             vendorModel.Name = updateDto.Name;
             vendorModel.Description = updateDto.Description;
             vendorModel.Address = updateDto.Address;
-            vendorModel.Phone = updateDto.Phone;      
+            vendorModel.Phone = updateDto.Phone;
             vendorModel.Email = updateDto.Email;
-            vendorModel.InstagramUrl = updateDto.InstagramUrl;   
+            vendorModel.InstagramUrl = updateDto.InstagramUrl;
             vendorModel.CategoryId = updateDto.CategoryId;
-            vendorModel.IsActive = updateDto.IsActive;   
+            vendorModel.IsActive = updateDto.IsActive;
             vendorModel.Capacity = updateDto.Capacity;
             vendorModel.TableSize = updateDto.TableSize;
             vendorModel.Offerings = updateDto.Offerings;
-            
+
             await _context.SaveChangesAsync();
 
-             var created = await _context.Vendors
-                .WithDetails()
-                .FirstOrDefaultAsync(v => v.Id == vendorModel.Id);
+            var created = await _context.Vendors
+               .WithDetails()
+               .FirstOrDefaultAsync(v => v.Id == vendorModel.Id);
 
-            return Ok (created!.ToVendorDto());
+            return Ok(created!.ToVendorDto());
         }
-        // Partial update: send only the fields you want changed. PUT replaces
-        // everything, which makes editing one field mean retyping all ten.
+
+
         [HttpPatch("{id}")]
         public async Task<IActionResult> Patch([FromRoute] int id, [FromBody] PatchVendorDto patchDto)
         {
@@ -133,8 +133,6 @@ namespace backend.Controllers
                 return NotFound();
             }
 
-            // Only checked when CategoryId was actually sent — otherwise a
-            // bogus id FK-violates into a raw 500, same as Create/Update.
             if (patchDto.CategoryId != null)
             {
                 var categoryExists = await _context.Categories.AnyAsync(c => c.Id == patchDto.CategoryId.Value);
@@ -168,7 +166,7 @@ namespace backend.Controllers
         }
 
         [HttpDelete("{id}")]
-        public async Task<IActionResult> Delete ([FromRoute] int id)
+        public async Task<IActionResult> Delete([FromRoute] int id)
         {
             var vendorModel = await _context.Vendors.FirstOrDefaultAsync(u => u.Id == id);
 
@@ -181,13 +179,13 @@ namespace backend.Controllers
             await _context.SaveChangesAsync();
 
             return NoContent();
-            
+
         }
 
         //PHOTO REGULATION 
         [HttpPost("{vendorId}/photos")]
 
-        public async Task<IActionResult> AddPhoto ([FromRoute] int vendorId, [FromBody] CreateVendorPhotoDto photoDto)
+        public async Task<IActionResult> AddPhoto([FromRoute] int vendorId, [FromBody] CreateVendorPhotoDto photoDto)
         {
             var vendor = await _context.Vendors.AnyAsync(u => u.Id == vendorId);
             if (!vendor)
@@ -199,11 +197,11 @@ namespace backend.Controllers
             _context.Photos.Add(photoModel);
             await _context.SaveChangesAsync();
 
-            return CreatedAtAction(nameof(GetById), new {id = vendorId}, photoModel.ToVendorPhotoDto());
+            return CreatedAtAction(nameof(GetById), new { id = vendorId }, photoModel.ToVendorPhotoDto());
         }
 
         [HttpDelete("{vendorId}/photos/{photoId}")]
-        public async Task<IActionResult> DeletePhoto ([FromRoute] int photoId)
+        public async Task<IActionResult> DeletePhoto([FromRoute] int photoId)
         {
             var photoModel = await _context.Photos.FirstOrDefaultAsync(p => p.Id == photoId);
 
@@ -211,7 +209,7 @@ namespace backend.Controllers
             {
                 return NotFound();
             }
-            
+
             _context.Photos.Remove(photoModel);
             await _context.SaveChangesAsync();
 
@@ -219,7 +217,7 @@ namespace backend.Controllers
         }
         // UNAVAILABLE DATES REGULATION\
         [HttpPost("{vendorId}/dates")]
-        public async Task<IActionResult> AddUnavailableDate ([FromRoute] int vendorId, [FromBody] CreateVendorUnavailableDateDto dateDto)
+        public async Task<IActionResult> AddUnavailableDate([FromRoute] int vendorId, [FromBody] CreateVendorUnavailableDateDto dateDto)
         {
 
             var vendor = await _context.Vendors.AnyAsync(u => u.Id == vendorId);
@@ -233,11 +231,11 @@ namespace backend.Controllers
             await _context.SaveChangesAsync();
 
 
-            return CreatedAtAction (nameof(GetById), new {id = vendorId}, dateModel.ToVendorUnavailableDateDto());
+            return CreatedAtAction(nameof(GetById), new { id = vendorId }, dateModel.ToVendorUnavailableDateDto());
         }
 
         [HttpDelete("{vendorId}/dates/{dateId}")]
-        public async Task<IActionResult> DeleteUnavailableDate ([FromRoute] int dateId)
+        public async Task<IActionResult> DeleteUnavailableDate([FromRoute] int dateId)
         {
             var dateModel = await _context.VendorUnavailableDates.FirstOrDefaultAsync(v => v.Id == dateId);
 
@@ -251,5 +249,5 @@ namespace backend.Controllers
 
             return NoContent();
         }
-    } 
+    }
 }

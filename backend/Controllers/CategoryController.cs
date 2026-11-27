@@ -6,8 +6,10 @@ using System.Threading.Tasks;
 using backend.Data;
 using backend.Dtos.Category;
 using backend.Dtos.Vendor;
+using backend.Interfaces;
 using backend.Mappers;
 using backend.Models;
+using backend.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -17,77 +19,68 @@ namespace backend.Controllers
     [Route("api/[controller]")]
     public class CategoryController : ControllerBase
     {
-        private readonly ApplicationDbContext _context;
+        private readonly ICategoryService _categoryService;
 
-        public CategoryController(ApplicationDbContext context)
+        public CategoryController(ICategoryService categoryService)
         {
-            _context = context;
+            _categoryService = categoryService;
         }
 
         [HttpGet]
         public async Task<IActionResult> GetAll()
         {
-            var categories = await _context.Categories.ToListAsync();
-            var categoryDtos = categories.Select(c => c.ToCategoryDto());
 
-            return Ok (categoryDtos);
+            var categoryDtos = await _categoryService.GetAllAsync();
+
+            return Ok(categoryDtos);
         }
 
         [HttpGet("{id}")]
-        public async Task<IActionResult> GetById ([FromRoute] int id)
+        public async Task<IActionResult> GetById([FromRoute] int id)
         {
-            var category = await _context.Categories.FirstOrDefaultAsync(u => u.Id == id);
+            var category = await _categoryService.GetByIdAsync(id);
 
             if (category == null)
             {
                 return NotFound();
             }
 
-            return Ok (category.ToCategoryDto());
+            return Ok(category);
         }
 
         [HttpPost]
-        public async Task<IActionResult> Create ([FromBody] CreateCategoryDto categoryDto)
+        public async Task<IActionResult> Create([FromBody] CreateCategoryDto categoryDto)
         {
-            var categoryModel = categoryDto.ToCategoryFromCreateDto();
+            var categoryModel = await _categoryService.CreateAsync(categoryDto);
 
-            _context.Categories.Add(categoryModel);
-            await _context.SaveChangesAsync();
-
-            return CreatedAtAction(nameof(GetById), new {id = categoryModel.Id}, categoryModel.ToCategoryDto());
+            return CreatedAtAction(nameof(GetById), new { id = categoryModel.Id }, categoryModel);
         }
 
         [HttpPut("{id}")]
-        public async Task<IActionResult> Update ([FromRoute] int id, [FromBody] UpdateCategoryDto categoryDto)
+        public async Task<IActionResult> Update([FromRoute] int id, [FromBody] UpdateCategoryDto categoryDto)
         {
-            var categoryModel = await _context.Categories.FirstOrDefaultAsync(c => c.Id == id);
+            var categoryModel = await _categoryService.UpdateAsync(id, categoryDto);
 
             if (categoryModel == null)
             {
                 return NotFound();
             }
 
-            categoryModel.Name = categoryDto.Name;
-
-            await _context.SaveChangesAsync();
-            return Ok (categoryModel.ToCategoryDto());
+            return Ok(categoryModel);
         }
 
         [HttpDelete("{id}")]
-        public async Task<IActionResult> Delete ([FromRoute] int id)
+        public async Task<IActionResult> Delete([FromRoute] int id)
         {
-            var categoryModel = await _context.Categories.FirstOrDefaultAsync(c => c.Id == id);
+            var deleted = await _categoryService.DeleteAsync(id);
 
-            if (categoryModel == null)
+            if (deleted == false)
             {
                 return NotFound();
             }
 
-            _context.Categories.Remove(categoryModel);
-            await _context.SaveChangesAsync();
-
             return NoContent();
         }
-         
+
     }
 }
