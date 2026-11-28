@@ -5,6 +5,7 @@ using System.Net.Http.Headers;
 using System.Security.Claims;
 using System.Threading.Tasks;
 using backend.Data;
+using backend.Interfaces;
 using backend.Mappers;
 using backend.Models;
 using Microsoft.AspNetCore.Authorization;
@@ -22,10 +23,10 @@ namespace backend.Controllers
     [Authorize]
     public class FavoriteController : ControllerBase
     {
-        private readonly ApplicationDbContext _context;
-        public FavoriteController(ApplicationDbContext context)
+        private readonly IFavoriteService _favoriteService;
+        public FavoriteController(IFavoriteService favoriteService)
         {
-            _context = context;
+            _favoriteService = favoriteService;
         }
 
         [HttpGet]
@@ -33,16 +34,11 @@ namespace backend.Controllers
         {
             var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
 
-            var favorites = await _context.Favorites
-                .Include(f => f.Vendor).ThenInclude(v => v.Photos.OrderBy(p => p.SortOrder))
-                .Include(f => f.Vendor).ThenInclude(v => v.Category)
-                .Where(f => f.UserId == userId)
-                .AsNoTracking()
-                .ToListAsync();
+            var favorites = await _favoriteService.GetAllAsync(userId!);
 
-            var favoriteDtos = favorites.Select(f => f.ToFavoriteDto());
 
-            return Ok(favoriteDtos);
+
+            return Ok(favorites);
         }
 
         [HttpPost("{vendorId}")]
@@ -50,44 +46,27 @@ namespace backend.Controllers
         {
             var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
 
-            var alreadyFavorited = await _context.Favorites.AnyAsync(f => f.UserId == userId && f.VendorId == vendorId);
-
-            if (alreadyFavorited)
+            var created = await _favoriteService.AddAsync(userId!, vendorId);
+            if (created == null)
             {
                 return BadRequest("Vendor is already in favorites");
             }
 
-            var favoriteModel = new Favorite
-            {
-                UserId = userId!,
-                VendorId = vendorId,
-            };
 
-            _context.Favorites.Add(favoriteModel);
-            await _context.SaveChangesAsync();
-
-            var created = await _context.Favorites
-                .Include(f => f.Vendor).ThenInclude(v => v.Photos.OrderBy(p => p.SortOrder))
-                .Include(f => f.Vendor).ThenInclude(v => v.Category)
-                .FirstOrDefaultAsync(f => f.Id == favoriteModel.Id);
-
-            return CreatedAtAction(nameof(GetAll), created!.ToFavoriteDto());
+            return CreatedAtAction(nameof(GetAll), created);
         }
 
         [HttpDelete("{vendorId}")]
         public async Task<IActionResult> Remove([FromRoute] int vendorId)
         {
-            var user = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
 
-            var favoriteModel = await _context.Favorites.FirstOrDefaultAsync(f => f.UserId == user && f.VendorId == vendorId);
+            var deleted = await _favoriteService.RemoveAsync(userId!, vendorId);
 
-            if (favoriteModel == null)
+            if (!deleted)
             {
                 return NotFound();
             }
-
-            _context.Favorites.Remove(favoriteModel);
-            await _context.SaveChangesAsync();
 
             return NoContent();
         }
@@ -97,44 +76,15 @@ namespace backend.Controllers
         {
             var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
 
-            var vendor = await _context.Vendors
-                .Include(v => v.Photos.OrderBy(p => p.SortOrder))
-                .Include(v => v.Category)
-                .FirstOrDefaultAsync(v => v.Id == vendorId);
+            var vendor = await _favoriteService.ChosenWeddingVendorSelectAsync(userId!, vendorId);
 
             if (vendor == null)
             {
                 return NotFound("Vendor does not exist");
             }
 
-            var target = await _context.Favorites
-                       .FirstOrDefaultAsync(f => f.UserId == userId && f.VendorId == vendorId);
 
-            if (target == null)
-            {
-                target = new Favorite { UserId = userId!, VendorId = vendorId };
-                _context.Favorites.Add(target);
-            }
-
-
-
-            var siblings = await _context.Favorites
-                .Where(f => f.UserId == userId
-                            && f.Vendor.CategoryId == vendor.CategoryId
-                            && f.VendorId != vendorId)
-                .ToListAsync();
-
-
-            foreach (var fav in siblings)
-            {
-                fav.IsChosen = false;
-            }
-
-            target.IsChosen = true;
-
-            await _context.SaveChangesAsync();
-
-            return Ok(target.ToFavoriteDto());
+            return Ok(vendor);
         }
     }
 }

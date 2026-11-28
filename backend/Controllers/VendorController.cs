@@ -1,6 +1,7 @@
 using backend.Data;
 using backend.Dtos.Vendor;
 using backend.Helpers;
+using backend.Interfaces;
 using backend.Mappers;
 using backend.Models;
 using Microsoft.AspNetCore.Mvc;
@@ -12,171 +13,117 @@ namespace backend.Controllers
     public class VendorController : ControllerBase
     {
 
-        private readonly ApplicationDbContext _context;
-        public VendorController(ApplicationDbContext context)
+        private readonly IVendorService _vendorService;
+        private readonly ICategoryService _categoryService;
+
+        public VendorController(IVendorService vendorService, ICategoryService categoryService)
         {
-            _context = context;
+            _vendorService = vendorService;
+            _categoryService = categoryService;
         }
 
         [HttpGet]
         public async Task<IActionResult> GetAll([FromQuery] int? categoryId)
         {
 
-            var query = _context.Vendors.AsNoTracking().WithDetails().Where(v => v.IsActive);
+            var vendors = await _vendorService.GetAllAsync(categoryId);
 
-            if (categoryId.HasValue)
-                query = query.Where(v => v.CategoryId == categoryId.Value);
-
-            var vendors = await query.ToListAsync();
-
-            return Ok(vendors.Select(v => v.ToVendorDto()));
+            return Ok(vendors);
         }
 
 
         [HttpGet("list")]
         public async Task<IActionResult> GetList([FromQuery] int? categoryId)
         {
-            var query = _context.Vendors
-                .AsNoTracking()
-                .Include(v => v.Photos.OrderBy(p => p.SortOrder))
-                .Where(v => v.IsActive);
+            var vendors = await _vendorService.GetListAsync(categoryId);
 
-            if (categoryId.HasValue)
-                query = query.Where(v => v.CategoryId == categoryId.Value);
-
-            var vendors = await query.ToListAsync();
-
-            return Ok(vendors.Select(v => v.ToVendorListItemDto()));
+            return Ok(vendors);
         }
 
         [HttpGet("{id}")]
         public async Task<IActionResult> GetById([FromRoute] int id)
         {
-            var vendor = await _context.Vendors.AsNoTracking().WithDetails().Where(v => v.IsActive).FirstOrDefaultAsync(v => v.Id == id);
+            var vendor = await _vendorService.GetByIdAsync(id);
 
             if (vendor == null)
             {
                 return NotFound();
             }
-            else
-            {
-                return Ok(vendor.ToVendorDto());
-            }
+
+            return Ok(vendor);
+
         }
         [HttpPost]
         public async Task<IActionResult> Create([FromBody] CreateVendorDto vendorDto)
         {
-            var categoryExists = await _context.Categories.AnyAsync(c => c.Id == vendorDto.CategoryId);
+            var categoryExists = await _categoryService.ExistsAsync(vendorDto.CategoryId);
 
             if (!categoryExists)
             {
                 return BadRequest("Category does not exist.");
             }
 
-            var vendorModel = vendorDto.ToVendorFromCreateDTO();
-            _context.Vendors.Add(vendorModel);
-            await _context.SaveChangesAsync();
+            var vendor = await _vendorService.CreateAsync(vendorDto);
 
-            var created = await _context.Vendors
-                .WithDetails()
-                .FirstOrDefaultAsync(v => v.Id == vendorModel.Id);
-
-            return CreatedAtAction(nameof(GetById), new { id = vendorModel.Id }, created!.ToVendorDto());
+            return CreatedAtAction(nameof(GetById), new { id = vendor.Id }, vendor);
         }
 
         [HttpPut("{id}")]
         public async Task<IActionResult> Update([FromRoute] int id, [FromBody] UpdateVendorDto updateDto)
         {
-            var vendorModel = await _context.Vendors.FirstOrDefaultAsync(u => u.Id == id);
 
-            if (vendorModel == null)
-            {
-                return NotFound();
-            }
-
-            var categoryExists = await _context.Categories.AnyAsync(c => c.Id == updateDto.CategoryId);
+            var categoryExists = await _categoryService.ExistsAsync(updateDto.CategoryId);
 
             if (!categoryExists)
             {
                 return BadRequest("Category does not exist.");
             }
 
-            vendorModel.Name = updateDto.Name;
-            vendorModel.Description = updateDto.Description;
-            vendorModel.Address = updateDto.Address;
-            vendorModel.Phone = updateDto.Phone;
-            vendorModel.Email = updateDto.Email;
-            vendorModel.InstagramUrl = updateDto.InstagramUrl;
-            vendorModel.CategoryId = updateDto.CategoryId;
-            vendorModel.IsActive = updateDto.IsActive;
-            vendorModel.Capacity = updateDto.Capacity;
-            vendorModel.TableSize = updateDto.TableSize;
-            vendorModel.Offerings = updateDto.Offerings;
 
-            await _context.SaveChangesAsync();
+            var vendor = await _vendorService.UpdateAsync(updateDto, id);
 
-            var created = await _context.Vendors
-               .WithDetails()
-               .FirstOrDefaultAsync(v => v.Id == vendorModel.Id);
+            if (vendor == null)
+            {
+                return NotFound();
+            }
 
-            return Ok(created!.ToVendorDto());
+            return Ok(vendor);
         }
 
 
         [HttpPatch("{id}")]
         public async Task<IActionResult> Patch([FromRoute] int id, [FromBody] PatchVendorDto patchDto)
         {
-            var vendorModel = await _context.Vendors.FirstOrDefaultAsync(u => u.Id == id);
-
-            if (vendorModel == null)
-            {
-                return NotFound();
-            }
-
             if (patchDto.CategoryId != null)
             {
-                var categoryExists = await _context.Categories.AnyAsync(c => c.Id == patchDto.CategoryId.Value);
+
+                var categoryExists = await _categoryService.ExistsAsync(patchDto.CategoryId.Value);
 
                 if (!categoryExists)
                 {
                     return BadRequest("Category does not exist.");
                 }
-
-                vendorModel.CategoryId = patchDto.CategoryId.Value;
             }
 
-            if (patchDto.Name != null) vendorModel.Name = patchDto.Name;
-            if (patchDto.Description != null) vendorModel.Description = patchDto.Description;
-            if (patchDto.Address != null) vendorModel.Address = patchDto.Address;
-            if (patchDto.Phone != null) vendorModel.Phone = patchDto.Phone;
-            if (patchDto.Email != null) vendorModel.Email = patchDto.Email;
-            if (patchDto.InstagramUrl != null) vendorModel.InstagramUrl = patchDto.InstagramUrl;
-            if (patchDto.IsActive != null) vendorModel.IsActive = patchDto.IsActive.Value;
-            if (patchDto.Capacity != null) vendorModel.Capacity = patchDto.Capacity.Value;
-            if (patchDto.TableSize != null) vendorModel.TableSize = patchDto.TableSize;
-            if (patchDto.Offerings != null) vendorModel.Offerings = patchDto.Offerings;
+            var vendor = await _vendorService.PatchAsync(patchDto, id);
+            if (vendor == null)
+            {
+                return NotFound();
+            }
 
-            await _context.SaveChangesAsync();
 
-            var updated = await _context.Vendors
-                .WithDetails()
-                .FirstOrDefaultAsync(v => v.Id == vendorModel.Id);
-
-            return Ok(updated!.ToVendorDto());
+            return Ok(vendor);
         }
 
         [HttpDelete("{id}")]
         public async Task<IActionResult> Delete([FromRoute] int id)
         {
-            var vendorModel = await _context.Vendors.FirstOrDefaultAsync(u => u.Id == id);
+            var deleted = await _vendorService.DeleteAsync(id);
 
-            if (vendorModel == null)
+            if (!deleted)
             {
                 return NotFound();
             }
-
-            _context.Vendors.Remove(vendorModel);
-            await _context.SaveChangesAsync();
 
             return NoContent();
 
@@ -187,31 +134,24 @@ namespace backend.Controllers
 
         public async Task<IActionResult> AddPhoto([FromRoute] int vendorId, [FromBody] CreateVendorPhotoDto photoDto)
         {
-            var vendor = await _context.Vendors.AnyAsync(u => u.Id == vendorId);
-            if (!vendor)
+            var vendor = await _vendorService.AddPhotoAsync(photoDto, vendorId);
+
+            if (vendor == null)
             {
                 return NotFound("Vendor does not exist");
             }
 
-            var photoModel = photoDto.ToVendorPhotoFromCreateDto(vendorId);
-            _context.Photos.Add(photoModel);
-            await _context.SaveChangesAsync();
-
-            return CreatedAtAction(nameof(GetById), new { id = vendorId }, photoModel.ToVendorPhotoDto());
+            return CreatedAtAction(nameof(GetById), new { id = vendorId }, vendor);
         }
 
         [HttpDelete("{vendorId}/photos/{photoId}")]
         public async Task<IActionResult> DeletePhoto([FromRoute] int photoId)
         {
-            var photoModel = await _context.Photos.FirstOrDefaultAsync(p => p.Id == photoId);
-
-            if (photoModel == null)
+            var deleted = await _vendorService.DeletePhotoAsync(photoId);
+            if (!deleted)
             {
                 return NotFound();
             }
-
-            _context.Photos.Remove(photoModel);
-            await _context.SaveChangesAsync();
 
             return NoContent();
         }
@@ -220,32 +160,23 @@ namespace backend.Controllers
         public async Task<IActionResult> AddUnavailableDate([FromRoute] int vendorId, [FromBody] CreateVendorUnavailableDateDto dateDto)
         {
 
-            var vendor = await _context.Vendors.AnyAsync(u => u.Id == vendorId);
-            if (!vendor)
+            var vendorDate = await _vendorService.AddUnavailableDateAsync(dateDto, vendorId);
+            if (vendorDate == null)
             {
                 return NotFound("Vendor does not exist");
             }
 
-            var dateModel = dateDto.ToVendorUnavailableDateFromCreateDto(vendorId);
-            _context.VendorUnavailableDates.Add(dateModel);
-            await _context.SaveChangesAsync();
-
-
-            return CreatedAtAction(nameof(GetById), new { id = vendorId }, dateModel.ToVendorUnavailableDateDto());
+            return CreatedAtAction(nameof(GetById), new { id = vendorId }, vendorDate);
         }
 
         [HttpDelete("{vendorId}/dates/{dateId}")]
         public async Task<IActionResult> DeleteUnavailableDate([FromRoute] int dateId)
         {
-            var dateModel = await _context.VendorUnavailableDates.FirstOrDefaultAsync(v => v.Id == dateId);
-
-            if (dateModel == null)
+            var deleted = await _vendorService.DeleteUnavailableDateAsync(dateId);
+            if (!deleted)
             {
                 return NotFound();
             }
-
-            _context.VendorUnavailableDates.Remove(dateModel);
-            await _context.SaveChangesAsync();
 
             return NoContent();
         }
